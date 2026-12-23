@@ -4,12 +4,12 @@ mod handlers;
 mod responses;
 mod types;
 
-use std::{env, time::Duration, vec};
+use std::time::Duration;
 
 use axum::{
     Router,
-    http::{Method, StatusCode, header},
-    routing::{delete, get, patch, post, put},
+    http::{Method, header},
+    routing::{delete, get, post, put},
 };
 
 use fred::{
@@ -23,7 +23,16 @@ use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use tower_http::cors::{Any, CorsLayer};
 
 use crate::{
-    db::DbInterface, handlers::{get::*, post::claim_key_pkg, put::*},
+    db::DbInterface,
+    handlers::{
+        delete::delete_mailbox_item,
+        get::*,
+        post::{
+            claim_key_pkg, commit, create_group, deliver_mailbox_item, push_proposal,
+            send_private_message,
+        },
+        put::*,
+    },
 };
 use types::AppState;
 
@@ -95,8 +104,27 @@ async fn main() {
         .route("/claim", post(claim_key_pkg))
         .route("/count", get(get_key_pkgs));
 
+    let groups: Router<AppState> = Router::new()
+        .route("/", post(create_group))
+        .route("/{group_id}/groupinfo", get(get_group_info))
+        .route("/{group_id}/groupinfo/{from}", get(get_group_info))
+        .route("/{group_id}/logs/", get(get_group_logs))
+        .route("/{group_id}/logs/{from}", get(get_group_logs))
+        .route("/{group_id}/proposal", post(push_proposal))
+        .route("/{group_id}/commit", post(commit))
+        .route("/{group_id}/message", post(send_private_message));
+
+    let mailbox: Router<AppState> = Router::new()
+        .route("/", post(deliver_mailbox_item))
+        .route("/{item_id}", delete(delete_mailbox_item))
+        .route("/dump", get(get_mailbox))
+        .route("/dump/{seq}", get(get_mailbox));
+
     let api = Router::new()
         .nest("/keypkgs", key_pkgs)
+        .nest("/group", groups)
+        .nest("/mailbox", mailbox)
+        .route("/info", get(info))
         .layer(cors)
         .with_state(state);
 
