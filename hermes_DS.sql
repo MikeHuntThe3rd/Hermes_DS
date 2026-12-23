@@ -67,16 +67,6 @@ CREATE TABLE group_infos (
 
 CREATE INDEX group_infos_epoch ON group_infos (group_id, epoch);
 
-CREATE TABLE group_member_hints (
-    group_id    uuid       NOT NULL REFERENCES groups (id) ON DELETE CASCADE,
-    user_id     uuid        NOT NULL,
-    device_id   uuid        NOT NULL,
-    added_at    timestamptz NOT NULL DEFAULT now(),
-    PRIMARY KEY (group_id, user_id, device_id)
-);
-
-CREATE INDEX group_member_hints_device ON group_member_hints (device_id, group_id);
-
 CREATE TABLE group_logs (
     id                  bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     group_id            uuid        NOT NULL REFERENCES groups (id) ON DELETE CASCADE,

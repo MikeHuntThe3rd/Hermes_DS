@@ -7,12 +7,11 @@ use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::types::Group_Info;
 use crate::{
     axum_trait_impls::extractors::DsAccess,
     responses::error_t::InternalError,
     types::{
-        AppState, B64_ENGINE, Group, Key_Package, LogKind, LogicalOp, Mailbox_Ack, Mailbox_Item,
+        AppState, B64_ENGINE, Key_Package, LogKind, LogicalOp, Mailbox_Ack, Mailbox_Item,
         MailboxKind, PLACE_HOLDER_TIME, Res,
     },
 };

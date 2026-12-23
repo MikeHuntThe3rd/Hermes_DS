@@ -156,17 +156,6 @@ pub struct Group_Info {
 }
 
 #[derive(sqlx::FromRow, Serialize, Deserialize, Bindable, Clone)]
-#[ids = "group_id;user_id;device_id"]
-pub struct Group_Member_Hint {
-    pub group_id: Uuid,
-    pub user_id: Uuid,
-    pub device_id: Uuid,
-    #[serde(with = "time::serde::timestamp")]
-    #[has_default]
-    pub added_at: OffsetDateTime,
-}
-
-#[derive(sqlx::FromRow, Serialize, Deserialize, Bindable, Clone)]
 #[ids = "id"]
 pub struct Group_Log {
     #[has_default]

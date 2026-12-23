@@ -7,16 +7,14 @@ use axum::{
 };
 use base64::Engine;
 use serde::{Deserialize, Serialize};
-use time::OffsetDateTime;
 use uuid::Uuid;
-use x509_cert::builder::profile::devid;
 
 use crate::types::Group_Info;
 use crate::{
     axum_trait_impls::extractors::DsAccess,
     responses::error_t::InternalError,
     types::{
-        AppState, B64_ENGINE, BindVal, Group, Group_Log, Group_Member_Hint, Key_Package, LogKind,
+        AppState, B64_ENGINE, BindVal, Group, Group_Log, Key_Package, LogKind,
         LogicalOp, Mailbox_Item, MailboxKind, PLACE_HOLDER_BIG_SERIAL, PLACE_HOLDER_TIME,
         PLACE_HOLDER_UUID, Res,
     },
@@ -35,16 +33,9 @@ pub struct KeyPkgClaimInput {
 }
 
 #[derive(Deserialize)]
-pub struct GroupMemberElement {
-    pub user_id: Uuid,
-    pub device_id: Uuid,
-}
-
-#[derive(Deserialize)]
 pub struct NewGroupInput {
     pub id: Uuid,
     pub group_info: String,
-    pub memeber_hints: Vec<GroupMemberElement>,
 }
 
 #[derive(Deserialize)]
@@ -67,7 +58,7 @@ pub struct SeqResp {
 #[derive(Deserialize)]
 pub struct WelcomeElement {
     pub recipient_user: Uuid,
-    pub recipient_device: Uuid,
+    pub recipient_device: Option<Uuid>,
     pub welcome: String,
 }
 
@@ -84,8 +75,6 @@ pub struct CommitInput {
     pub commit: String,
     pub group_info: String,
     pub welcomes: Vec<WelcomeElement>,
-    pub add_hints: Vec<HintElement>,
-    pub remove_hints: Vec<HintElement>,
 }
 
 #[derive(Deserialize)]
@@ -192,33 +181,13 @@ pub async fn create_group(
     )
     .await?;
 
-    let mut members_data: Vec<Group_Member_Hint> = data
-        .memeber_hints
-        .into_iter()
-        .map(|input| Group_Member_Hint {
-            group_id: group.id,
-            user_id: input.device_id,
-            device_id: input.device_id,
-            added_at: PLACE_HOLDER_TIME,
-        })
-        .collect();
-
-    members_data.push(Group_Member_Hint {
-        group_id: group.id,
-        user_id: device.user_id,
-        device_id: device.device_id,
-        added_at: PLACE_HOLDER_TIME,
-    });
-
-    tr.insert_many(&members_data, BindVal::ND).await?;
-
     tr.commit().await?;
 
     return Ok(Res {
         status: StatusCode::OK,
         success: true,
         msg: String::new(),
-        data: Some(res),
+        data: None,
     });
 }
 
@@ -330,24 +299,6 @@ pub async fn commit(
         )
         .await?;
 
-    let member_removals_query = sqlx::query!(
-        r#"DELETE FROM 
-        group_member_hints 
-        WHERE (user_id, device_id) = ANY($1::user_device_pair[]);"#,
-        data.remove_hints as Vec<HintElement>
-    );
-
-    let member_inserts: Vec<Group_Member_Hint> = data
-        .add_hints
-        .into_iter()
-        .map(|hint| Group_Member_Hint {
-            group_id: group_id,
-            user_id: hint.user_id,
-            device_id: hint.device_id,
-            added_at: PLACE_HOLDER_TIME,
-        })
-        .collect();
-
     let mailbox_items: Vec<Mailbox_Item> = data
         .welcomes
         .into_iter()
@@ -357,7 +308,7 @@ pub async fn commit(
                 ord: PLACE_HOLDER_BIG_SERIAL,
                 commit_id: Some(commit.id),
                 recipient_user: welcome.recipient_user,
-                recipient_device: None,
+                recipient_device: welcome.recipient_device,
                 kind: MailboxKind::Welcome,
                 payload: B64_ENGINE
                     .decode(welcome.welcome)
@@ -369,9 +320,6 @@ pub async fn commit(
         })
         .collect::<Result<Vec<Mailbox_Item>, InternalError>>()?;
 
-    tr.generic_exec(member_removals_query).await?;
-
-    tr.insert_many(&member_inserts, BindVal::ND).await?;
     tr.insert_many(&mailbox_items, BindVal::ND).await?;
 
     tr.commit().await?;
